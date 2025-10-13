@@ -40,8 +40,13 @@ export default function AttendantLoginPage() {
             login(response.access, response.refresh, 'attendant')
             toast.success('Login successful!')
             router.push('/attendant/dashboard')
-        } catch (error: any) {
-            toast.error(error.response?.data?.message || 'Login failed. Please try again.')
+        } catch (error: unknown) {
+            let message = 'Login failed. Please try again.';
+            if (error && typeof error === 'object' && 'response' in error) {
+                // @ts-expect-error: error.response may not be typed
+                message = error.response?.data?.message || message;
+            }
+            toast.error(message);
         } finally {
             setIsLoading(false)
         }
