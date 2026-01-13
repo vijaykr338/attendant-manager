@@ -56,7 +56,7 @@ export function useCheckInBooking(
     onSuccess: (data) => {
       // Invalidate both queries to refetch fresh data
       queryClient.invalidateQueries({ 
-        queryKey: parkingKeys.slots(locationId) 
+        queryKey: parkingKeys.slotsRoot(locationId) 
       });
       queryClient.invalidateQueries({ 
         queryKey: parkingKeys.bookings(locationId) 
@@ -113,15 +113,16 @@ export function useCheckoutBooking(
     onSuccess: (data) => {
       // Invalidate both queries
       queryClient.invalidateQueries({ 
-        queryKey: parkingKeys.slots(locationId) 
+        queryKey: parkingKeys.slotsRoot(locationId) 
       });
       queryClient.invalidateQueries({ 
         queryKey: parkingKeys.bookings(locationId) 
       });
       
       // Success with fare information
+      const fare = typeof data.fare === 'string' ? Number.parseFloat(data.fare) : data.fare;
       toast.success('Checkout Complete', {
-        description: `Fare: ₹${data.fare.toFixed(2)} (${data.duration_hours}h)`,
+        description: `Fare: ₹${Number.isFinite(fare) ? fare.toFixed(2) : data.fare} (${data.total_hours}h)`,
         duration: 5000,
       });
     },
@@ -172,7 +173,7 @@ export function useUpdateSlotStatus(
     onSuccess: (_, variables) => {
       // Only invalidate slots (bookings not affected)
       queryClient.invalidateQueries({ 
-        queryKey: parkingKeys.slots(locationId) 
+        queryKey: parkingKeys.slotsRoot(locationId) 
       });
       
       const action = variables.status === 'occupied' 

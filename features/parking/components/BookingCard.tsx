@@ -60,14 +60,6 @@ export function BookingCard({
             <span className="font-medium">{formattedDate}</span>
           </div>
 
-          {duration && (
-            <div className="flex items-center gap-2 text-sm">
-              <Clock className="h-4 w-4 text-muted-foreground" />
-              <span className="text-muted-foreground">Duration:</span>
-              <span className="font-medium text-blue-600">{duration}</span>
-            </div>
-          )}
-
           {showFare && booking.fare && (
             <div className="flex items-center gap-2 text-sm">
               <MapPin className="h-4 w-4 text-muted-foreground" />

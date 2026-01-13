@@ -2,7 +2,7 @@
 "use client";
 
 import { Archive } from "lucide-react";
-import { useParkingData } from "../../api/queries";
+import { useAttendantParkingData } from "../../api/queries";
 import { getCompletedBookings } from "../../utils/filters";
 import { BookingCard } from "../BookingCard";
 import { LoadingSpinner } from "@/components/shared/LoadingSpinner";
@@ -11,10 +11,11 @@ import { EmptyState } from "@/components/shared/EmptyState";
 
 interface CompletedTabProps {
   locationId: number;
+  zoneId?: number | null;
 }
 
-export function CompletedTab({ locationId }: CompletedTabProps) {
-  const { slots, bookings, isLoading, isError, error, refetch } = useParkingData(locationId);
+export function CompletedTab({ locationId, zoneId }: CompletedTabProps) {
+  const { slots, bookings, isLoading, isError, error, refetch } = useAttendantParkingData(locationId, zoneId ?? null);
 
   if (isLoading) {
     return (
@@ -62,8 +63,8 @@ export function CompletedTab({ locationId }: CompletedTabProps) {
 
       <div className="grid gap-4">
         {sortedBookings.map((booking) => {
-          // ✅ FIX: Match by slot_number instead of slot_id
-          const slot = slots.find((s) => s.number === booking.slot_number);
+          const slot = slots.find((s) => s.id === booking.slot_id) ??
+            slots.find((s) => s.number === booking.slot_number);
           
           if (!slot) {
             console.error('No slot found for completed booking:', booking);

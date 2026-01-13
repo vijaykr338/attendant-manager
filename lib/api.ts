@@ -28,10 +28,10 @@ api.interceptors.response.use(
   (response) => response,
   async (error) => {
     const originalRequest = error.config;
-    
+
     if (error.response?.status === 401 && !originalRequest._retry) {
       originalRequest._retry = true;
-      
+
       const refreshToken = localStorage.getItem('refresh_token');
       if (!refreshToken) {
         toast.error("Session expired", {
@@ -40,16 +40,16 @@ api.interceptors.response.use(
         window.location.href = '/login';
         return Promise.reject(error);
       }
-      
+
       try {
         const response = await axios.post(
-          `${API_BASE_URL}/user/attendant/refresh/`,
+          `${API_BASE_URL}/accounts/attendant/refresh/`,
           { refresh: refreshToken }
         );
-        
+
         localStorage.setItem('access_token', response.data.access);
         originalRequest.headers.Authorization = `Bearer ${response.data.access}`;
-        
+
         return api(originalRequest);
       } catch (err) {
         localStorage.clear();
@@ -60,22 +60,22 @@ api.interceptors.response.use(
         return Promise.reject(err);
       }
     }
-    
+
     return Promise.reject(error);
   }
 );
 
 export const authAPI = {
   attendantLogin: async (phone: string, password: string) => {
-    const response = await api.post('/user/attendant/login/', {
+    const response = await api.post('/accounts/attendant/login/', {
       phone,
       password,
     });
     return response.data;
   },
-  
+
   attendantRefresh: async (refreshToken: string) => {
-    const response = await api.post('/user/attendant/refresh/', {
+    const response = await api.post('/accounts/attendant/refresh/', {
       refresh: refreshToken,
     });
     return response.data;

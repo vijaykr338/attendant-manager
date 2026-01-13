@@ -1,7 +1,7 @@
 // app/attendant/dashboard/page.tsx
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
@@ -18,7 +18,7 @@ import { CompletedTab } from "@/features/parking/components/tabs/CompletedTab";
 import { OfflineAssignDialog } from "@/features/parking/components/dialogs/OfflineAssignDialog";
 
 // Hooks
-import { useParkingData } from "@/features/parking/api/queries";
+import { useAttendantParkingData, useZonesByLocation, useParkingLocations } from "@/features/parking/api/queries";
 import { getPendingBookings, getActiveBookings, getCompletedBookings } from "@/features/parking/utils/filters";
 
 // Store
@@ -28,10 +28,30 @@ export default function AttendantDashboard() {
   const router = useRouter();
   const logout = useAuthStore((state) => state.logout);
   
-  // Hardcoded location ID - in production, get from user profile or query params
-  const locationId = 1;
-  
-  const { slots, bookings, isLoading, refetch } = useParkingData(locationId);
+  const locationsQuery = useParkingLocations();
+  const [locationId, setLocationId] = useState<number | null>(null);
+
+  // Initialize location to first available once fetched
+  useEffect(() => {
+    if (locationId === null && locationsQuery.data?.length) {
+      setLocationId(locationsQuery.data[0].id);
+    }
+  }, [locationId, locationsQuery.data]);
+
+  const [selectedZoneId, setSelectedZoneId] = useState<number | null>(null);
+  const zonesQuery = useZonesByLocation(locationId ?? -1, { enabled: locationId !== null });
+
+  // Initialize zone to first available when location changes
+  useEffect(() => {
+    if (locationId !== null && zonesQuery.data?.zones?.length) {
+      // Reset to first zone when location changes or zones load
+      if (selectedZoneId === null || !zonesQuery.data.zones.some(z => z.id === selectedZoneId)) {
+        setSelectedZoneId(zonesQuery.data.zones[0].id);
+      }
+    }
+  }, [locationId, zonesQuery.data, selectedZoneId]);
+
+  const { slots, bookings, isLoading, refetch } = useAttendantParkingData(locationId ?? -1, selectedZoneId);
 
   // Dialog state
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -42,13 +62,10 @@ export default function AttendantDashboard() {
   const activeCount = getActiveBookings(bookings, slots).length;
   const completedCount = getCompletedBookings(bookings).length;
 
-  const handleSlotClick = (slotId: number, status: string) => {
-    if (status === "free") {
-      const slot = slots.find((s) => s.id === slotId);
-      if (slot) {
-        setSelectedSlot({ id: slot.id, number: slot.number });
-        setDialogOpen(true);
-      }
+  const handleSlotClick = (slot: { id: number; number: number; status: string }) => {
+    if (slot.status === "free") {
+      setSelectedSlot({ id: slot.id, number: slot.number });
+      setDialogOpen(true);
     }
   };
 
@@ -56,6 +73,41 @@ export default function AttendantDashboard() {
     logout();
     router.push("/attendant/login");
   };
+
+  if (locationId === null || selectedZoneId === null) {
+    if (locationsQuery.isPending) {
+      return (
+        <div className="min-h-screen flex items-center justify-center bg-gray-50 text-sm text-gray-500">
+          Loading locations...
+        </div>
+      );
+    }
+    if (zonesQuery.isPending && locationId !== null) {
+      return (
+        <div className="min-h-screen flex items-center justify-center bg-gray-50 text-sm text-gray-500">
+          Loading zones...
+        </div>
+      );
+    }
+    if (!locationsQuery.data || locationsQuery.data.length === 0) {
+      return (
+        <div className="min-h-screen flex flex-col items-center justify-center bg-gray-50 text-sm text-gray-500 gap-4">
+          <p>No parking locations found.</p>
+          <Button variant="outline" onClick={handleLogout}>Logout</Button>
+        </div>
+      );
+    }
+    if (locationId !== null && zonesQuery.data?.zones && zonesQuery.data.zones.length === 0) {
+      return (
+        <div className="min-h-screen flex flex-col items-center justify-center bg-gray-50 text-sm text-gray-500 gap-4">
+          <p>No zones found for this location.</p>
+          <Button variant="outline" onClick={handleLogout}>Logout</Button>
+        </div>
+      );
+    }
+    // Waiting for zone to be auto-selected
+    return null;
+  }
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -72,6 +124,45 @@ export default function AttendantDashboard() {
               </p>
             </div>
             <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2">
+                <span className="text-sm text-muted-foreground">Location</span>
+                <select
+                  value={locationId ?? ''}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    const nextId = value ? Number(value) : null;
+                    setLocationId(nextId);
+                    // Zone will be auto-selected by useEffect
+                    setSelectedZoneId(null);
+                  }}
+                  className="border-input h-9 rounded-md border bg-transparent px-3 text-sm"
+                  disabled={locationsQuery.isPending || locationsQuery.isError}
+                >
+                  {(locationsQuery.data ?? []).map((loc) => (
+                    <option key={loc.id} value={loc.id}>
+                      {loc.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-sm text-muted-foreground">Zone</span>
+                <select
+                  value={selectedZoneId ?? ''}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setSelectedZoneId(value ? Number(value) : null);
+                  }}
+                  className="border-input h-9 rounded-md border bg-transparent px-3 text-sm"
+                  disabled={zonesQuery.isPending || zonesQuery.isError || !zonesQuery.data?.zones?.length}
+                >
+                  {(zonesQuery.data?.zones ?? []).map((zone) => (
+                    <option key={zone.id} value={zone.id}>
+                      {zone.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
               <Button
                 variant="outline"
                 size="sm"
@@ -112,6 +203,7 @@ export default function AttendantDashboard() {
             <CardContent>
               <SlotGrid
                 locationId={locationId}
+                zoneId={selectedZoneId}
                 onSlotClick={handleSlotClick}
               />
             </CardContent>
@@ -162,15 +254,15 @@ export default function AttendantDashboard() {
 
                 <div className="mt-6">
                   <TabsContent value="pending" className="mt-0">
-                    <PendingTab locationId={locationId} />
+                    <PendingTab locationId={locationId} zoneId={selectedZoneId} />
                   </TabsContent>
 
                   <TabsContent value="active" className="mt-0">
-                    <ActiveTab locationId={locationId} />
+                    <ActiveTab locationId={locationId} zoneId={selectedZoneId} />
                   </TabsContent>
 
                   <TabsContent value="completed" className="mt-0">
-                    <CompletedTab locationId={locationId} />
+                    <CompletedTab locationId={locationId} zoneId={selectedZoneId} />
                   </TabsContent>
                 </div>
               </Tabs>

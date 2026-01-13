@@ -3,7 +3,7 @@
 
 import { Button } from "@/components/ui/button";
 import { LogOut, Loader2 } from "lucide-react";
-import { useParkingData } from "../../api/queries";
+import { useAttendantParkingData } from "../../api/queries";
 import { useCheckoutBooking } from "../../api/mutations";
 import { getActiveBookings } from "../../utils/filters";
 import { BookingCard } from "../BookingCard";
@@ -13,10 +13,11 @@ import { EmptyState } from "@/components/shared/EmptyState";
 
 interface ActiveTabProps {
   locationId: number;
+  zoneId?: number | null;
 }
 
-export function ActiveTab({ locationId }: ActiveTabProps) {
-  const { slots, bookings, isLoading, isError, error, refetch } = useParkingData(locationId);
+export function ActiveTab({ locationId, zoneId }: ActiveTabProps) {
+  const { slots, bookings, isLoading, isError, error, refetch } = useAttendantParkingData(locationId, zoneId ?? null);
   const checkout = useCheckoutBooking(locationId);
 
   if (isLoading) {
@@ -74,8 +75,8 @@ export function ActiveTab({ locationId }: ActiveTabProps) {
 
       <div className="grid gap-4">
         {activeBookings.map((booking) => {
-          // ✅ FIX: Match by slot_number instead of slot_id
-          const slot = slots.find((s) => s.number === booking.slot_number);
+          const slot = slots.find((s) => s.id === booking.slot_id) ??
+            slots.find((s) => s.number === booking.slot_number);
           
           if (!slot) {
             console.error('No slot found for booking:', booking);

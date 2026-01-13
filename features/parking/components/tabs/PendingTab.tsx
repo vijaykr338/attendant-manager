@@ -3,7 +3,7 @@
 
 import { Button } from "@/components/ui/button";
 import { ClipboardCheck, Loader2 } from "lucide-react";
-import { useParkingData } from "../../api/queries";
+import { useAttendantParkingData } from "../../api/queries";
 import { useCheckInBooking } from "../../api/mutations";
 import { getPendingBookings } from "../../utils/filters";
 import { BookingCard } from "../BookingCard";
@@ -13,10 +13,11 @@ import { EmptyState } from "@/components/shared/EmptyState";
 
 interface PendingTabProps {
   locationId: number;
+  zoneId?: number | null;
 }
 
-export function PendingTab({ locationId }: PendingTabProps) {
-  const { slots, bookings, isLoading, isError, error, refetch } = useParkingData(locationId);
+export function PendingTab({ locationId, zoneId }: PendingTabProps) {
+  const { slots, bookings, isLoading, isError, error, refetch } = useAttendantParkingData(locationId, zoneId ?? null);
   const checkIn = useCheckInBooking(locationId);
 
   if (isLoading) {
@@ -67,8 +68,8 @@ export function PendingTab({ locationId }: PendingTabProps) {
 
       <div className="grid gap-4">
         {pendingBookings.map((booking) => {
-          // ✅ FIX: Match by slot_number instead of slot_id
-          const slot = slots.find((s) => s.number === booking.slot_number);
+          const slot = slots.find((s) => s.id === booking.slot_id) ??
+            slots.find((s) => s.number === booking.slot_number);
           
           if (!slot) {
             console.error('No slot found for pending booking:', booking);
