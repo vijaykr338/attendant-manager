@@ -8,7 +8,11 @@ import type {
   ZoneStatus,
 } from "@/lib/types"
 
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000"
+const API_BASE =
+  (process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000").replace(
+    /\/+$/,
+    ""
+  )
 
 async function parseError(res: Response): Promise<ApiError> {
   try {
@@ -19,7 +23,14 @@ async function parseError(res: Response): Promise<ApiError> {
 }
 
 function buildUrl(path: string) {
-  return `${API_BASE}${path}`
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`
+  const baseEndsWithApi = /\/api$/i.test(API_BASE)
+  const joinedPath =
+    baseEndsWithApi && normalizedPath.startsWith("/api/")
+      ? normalizedPath.slice(4)
+      : normalizedPath
+
+  return `${API_BASE}${joinedPath}`
 }
 
 export async function loginAttendant(phone: string, password: string) {
