@@ -8,10 +8,10 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
-import { createEntry, createExit, getActiveEntries, getZones } from "@/lib/api-client"
+import { createEntry, createExit, getActiveEntries, getLocationSummary } from "@/lib/api-client"
 import { normalizePlateInput, validateIndianPlate } from "@/lib/plate-utils"
 import { addExitHistory } from "@/lib/session-store"
-import type { ActiveEntry, ApiError, EntryResponse, ExitResponse, ZoneStatus } from "@/lib/types"
+import type { ActiveEntry, ApiError, EntryResponse, ExitResponse } from "@/lib/types"
 
 const POLL_MS = 5000
 const SUGGESTION_DEBOUNCE_MS = 250
@@ -31,18 +31,12 @@ function getErrorMessage(err: unknown) {
   return "Request failed"
 }
 
-function zoneTone(zone: ZoneStatus) {
-  if (zone.available === 0) return "text-destructive"
-  if (zone.available <= Math.max(1, Math.floor(zone.capacity * 0.2))) return "text-amber-600"
-  return "text-emerald-600"
-}
 
 export default function DashboardPage() {
   const [entryInput, setEntryInput] = useState("")
   const [exitCarInput, setExitCarInput] = useState("")
   const [entryResult, setEntryResult] = useState<EntryResponse | null>(null)
   const [exitResult, setExitResult] = useState<ExitResponse | null>(null)
-  const [zones, setZones] = useState<ZoneStatus[]>([])
   const [exitSuggestions, setExitSuggestions] = useState<ActiveEntry[]>([])
   const [suggestionsLoading, setSuggestionsLoading] = useState(false)
   const [showExitSuggestions, setShowExitSuggestions] = useState(false)
@@ -52,18 +46,20 @@ export default function DashboardPage() {
 
   const entryPlate = useMemo(() => validateIndianPlate(entryInput), [entryInput])
   const exitPlate = useMemo(() => validateIndianPlate(exitCarInput), [exitCarInput])
-
-  async function refreshData(showLoader = false) {
-    try {
-      if (showLoader) setRefreshing(true)
-      const zonesData = await getZones()
-      setZones(zonesData)
-      setError(null)
-    } catch (err) {
-      setError(getErrorMessage(err))
-    } finally {
-      if (showLoader) setRefreshing(false)
-    }
+  // ── Occupancy summary state ─────────────────────────────────────
+const [occupancySummary, setOccupancySummary] = useState<{
+  capacity: number;
+  occupied: number;
+  available: number;
+}>({
+  capacity: 0,
+  occupied: 0,
+  available: 0,
+});
+  // No zones endpoint – keep a placeholder refresh function for consistency.
+  async function refreshData(_showLoader = false) {
+    // No operation needed; zones are no longer provided by the backend.
+    setError(null)
   }
 
   useEffect(() => {
@@ -107,6 +103,33 @@ export default function DashboardPage() {
       controller.abort()
     }
   }, [exitPlate.normalized, showExitSuggestions])
+
+  // ── Load occupancy summary from the backend ───────────────────────
+useEffect(() => {
+  async function loadSummary() {
+    try {
+      // Calls the new endpoint you already have in api‑client.ts
+      const location = await getLocationSummary(1);
+
+      // `total_slots` may be null for older rows – fall back to `slots`
+      const capacity = location.total_slots ?? location.slots;
+      const occupied = capacity - location.slots;
+      const available = location.slots;
+
+      console.log("🚗 Occupancy summary data:", {
+        capacity,
+        occupied,
+        available,
+      });
+
+      setOccupancySummary({ capacity, occupied, available });
+    } catch (err) {
+      console.error("Failed to load occupancy summary:", err);
+    }
+  }
+
+  loadSummary();
+}, []); // run once on component mount
 
   async function handleEntrySubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -177,12 +200,7 @@ export default function DashboardPage() {
     }
   }
 
-  const occupancySummary = useMemo(() => {
-    const capacity = zones.reduce((sum, zone) => sum + zone.capacity, 0)
-    const occupied = zones.reduce((sum, zone) => sum + zone.occupied, 0)
-    const available = zones.reduce((sum, zone) => sum + zone.available, 0)
-    return { capacity, occupied, available }
-  }, [zones])
+    // Zones data removed – occupancy summary is not applicable.
 
   return (
     <div className="space-y-6 p-4 md:p-6">
@@ -375,36 +393,6 @@ export default function DashboardPage() {
           </CardContent>
         </Card>
 
-        <Card className="border-2">
-          <CardHeader>
-            <CardTitle className="flex items-center justify-between text-base uppercase tracking-[0.16em]">
-              Live Capacity
-              <Button variant="ghost" size="xs" onClick={() => void refreshData(true)} disabled={refreshing}>
-                <RefreshCcw className="size-3" />
-                {refreshing ? "..." : "Refresh"}
-              </Button>
-            </CardTitle>
-            <CardDescription>Auto-refresh every 5 seconds.</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {zones.map((zone) => (
-              <div key={zone.zone} className="border border-border p-3">
-                <div className="flex items-center justify-between">
-                  <p className="text-sm font-black uppercase">Zone {zone.zone}</p>
-                  <p className={`text-xs font-bold uppercase tracking-[0.15em] ${zoneTone(zone)}`}>
-                    {zone.available}/{zone.capacity} free
-                  </p>
-                </div>
-                <div className="mt-2 h-2 w-full bg-muted">
-                  <div
-                    className="h-full bg-primary"
-                    style={{ width: `${zone.capacity ? (zone.occupied / zone.capacity) * 100 : 0}%` }}
-                  />
-                </div>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
       </div>
 
       <div className="grid gap-4">

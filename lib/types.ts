@@ -24,6 +24,22 @@ export type ZoneStatus = {
   available: number
 }
 
+// New type for ParkingLocation, reflecting backend serializer
+export type ParkingLocation = {
+  id: number
+  name: string
+  address: string
+  location: {
+    type: string
+    coordinates: [number, number]
+  }
+  hourly_rate: string
+  slots: number // Available slots
+  total_slots: number | null // Total capacity
+  occupied_slots: number | null // Calculated occupied slots
+  images: Array<{ id: number; picture_link: string }>
+}
+
 export type ActiveEntry = {
   car_number: string
   zone: string
